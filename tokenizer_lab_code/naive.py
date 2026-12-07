@@ -12,7 +12,13 @@ def count_pairs(words: list[Word]) -> Counter[Pair]:
     例如 Word((b'a', b'a', b'a'), 3) 对 (b'a', b'a') 贡献 6。
     不计跨 Word 的 pair；不能修改输入。空输入返回空 Counter。
     """
-    raise NotImplementedError("TODO A1: count_pairs")
+    n=len(words)
+    pair_counter:Counter[Pair]=Counter()
+    for i in range(n):
+        m=len(words[i].tokens)
+        for j in range(m-1):
+            pair_counter[(words[i].tokens[j],words[i].tokens[j+1])]+=words[i].frequency
+    return pair_counter
 
 
 def select_pair(pair_counts: Counter[Pair]) -> Pair | None:
@@ -21,7 +27,21 @@ def select_pair(pair_counts: Counter[Pair]) -> Pair | None:
     平局按 pair 的 bytes 元组字典序取较大者，而不是按拼接后的 bytes。
     比较规则与插入顺序无关，不能修改输入。
     """
-    raise NotImplementedError("TODO A2: select_pair")
+    a=None
+    maxf=0
+    for i in pair_counts:
+        if maxf<pair_counts[i]:
+            maxf=pair_counts[i]
+            a=i
+        if maxf==pair_counts[i]:
+            if maxf==0:
+                continue
+            else:                
+                if (a[0]<i[0]) or (a[0]==i[0] and a[1]<i[1]):
+                    a=i
+    return a               
+
+
 
 
 def merge_sequence(sequence: Sequence, pair: Pair) -> Sequence:
@@ -30,8 +50,23 @@ def merge_sequence(sequence: Sequence, pair: Pair) -> Sequence:
     (a,a,a) 合并 (a,a) 得 (aa,a)，不是 (a,aa)，也不是 (aaa,)。
     未命中、空序列和单 token 序列保持不变。不能跨 pre-token 合并。
     """
-    raise NotImplementedError("TODO A3: merge_sequence")
+    result=[]
+    n=len(sequence)
+    i=0
+    while i<n:
+        if i==n-1:
+            result.append(sequence[i])
+            break
+        t=(sequence[i],sequence[i+1])
+        if((sequence[i],sequence[i+1])==pair):
+            result.append(t[0]+t[1])
+            i+=1
+        else:
+            result.append(t[0])
+        i+=1
+    return tuple(result)
 
+            
 
 def record_merge(result: TrainingResult, pair: Pair) -> None:
     """TODO A4：原地追加 merges，并登记 pair 拼接后的 bytes。
@@ -40,7 +75,9 @@ def record_merge(result: TrainingResult, pair: Pair) -> None:
     连续 ID、复用已有词条和同步反向索引。merges 仍须记录本次 pair。
     不要改变已有 ID、trace 或普通字节的映射。
     """
-    raise NotImplementedError("TODO A4: record_merge")
+    raw=pair[0]+pair[1]
+    result.register_token(raw)
+    result.merges.append(pair)    
 
 
 def train(
