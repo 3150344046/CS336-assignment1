@@ -4,7 +4,7 @@ import math
 
 import torch
 from torch import nn
-
+from einops import einsum,rearrange,reduce
 
 class Linear(nn.Module):
     def __init__(self, in_features, out_features, device=None, dtype=None):
@@ -15,11 +15,14 @@ class Linear(nn.Module):
         """
         super().__init__()
         self.weight = nn.Parameter(torch.empty(out_features, in_features, device=device, dtype=dtype))
-        raise NotImplementedError("TODO T1-init: Linear.__init__ — 初始化 self.weight")
+        mean=0
+        std=(2/(in_features+out_features))**0.5
+        nn.init.trunc_normal_(self.weight,mean,std,-3*std,3*std)
+
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """T1：Y = X Wᵀ。x [..., Din]，weight [Dout, Din] → [..., Dout]，没有 bias。"""
-        raise NotImplementedError("TODO T1: Linear.forward")
+        return einsum(x,self.weight,"... Din,Dout Din->... Dout")
 
 
 class Embedding(nn.Module):
@@ -31,11 +34,11 @@ class Embedding(nn.Module):
         """
         super().__init__()
         self.weight = nn.Parameter(torch.empty(num_embeddings, embedding_dim, device=device, dtype=dtype))
-        raise NotImplementedError("TODO T2-init: Embedding.__init__ — 初始化 self.weight")
+        nn.init.trunc_normal_(self.weight,0,1,-3,3)
 
     def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
         """T2：E(i) = W 的第 i 行。整数 IDs [...] → 向量 [..., D]。"""
-        raise NotImplementedError("TODO T2: Embedding.forward")
+        return self.weight[token_ids]
 
 
 class RMSNorm(nn.Module):
@@ -46,7 +49,8 @@ class RMSNorm(nn.Module):
         """
         super().__init__()
         self.weight = nn.Parameter(torch.ones(d_model, device=device, dtype=dtype))
-        raise NotImplementedError("TODO T3-init: RMSNorm.__init__ — 保存 eps")
+        nn.init.ones_(self.weight)
+        self.eps=eps
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """PDF rmsnorm / T3：输入 [..., D]，返回相同形状与原 dtype。
@@ -56,14 +60,14 @@ class RMSNorm(nn.Module):
         """
         original_dtype = x.dtype
         x = x.float()
-        result = None
-        raise NotImplementedError("TODO T3: RMSNorm.forward — 计算 result")
+        fenmu=(reduce(x**2,"... D->... 1","mean")+self.eps)**0.5
+        result=einsum((x/fenmu),self.weight,"... D,D->... D")
         return result.to(original_dtype)
 
 
 def silu(x):
     """T4：SiLU(x) = x σ(x)，其中 σ(x) = 1 / (1 + exp(-x))；逐元素计算。"""
-    raise NotImplementedError("TODO T4: silu")
+    return x*torch.sigmoid(x)
 
 
 class SwiGLU(nn.Module):
@@ -74,14 +78,16 @@ class SwiGLU(nn.Module):
         将 device、dtype 传递给各个子层，属性名需与 forward 和测试接口一致。
         """
         super().__init__()
-        raise NotImplementedError("TODO T5-init: SwiGLU.__init__ — 创建 w1、w2、w3")
+        self.w1=Linear(d_model,d_ff,device,dtype)
+        self.w3=Linear(d_model,d_ff,device,dtype)
+        self.w2=Linear(d_ff,d_model,device,dtype)
 
     def forward(self, x):
         """T5：SwiGLU(x) = (SiLU(x W₁ᵀ) ⊙ (x W₃ᵀ)) W₂ᵀ。
 
         W₁、W₃ 的形状为 [d_ff,d_model]，W₂ 为 [d_model,d_ff]；⊙ 为逐元素乘法。
         """
-        raise NotImplementedError("TODO T5: SwiGLU.forward")
+        return self.w2.forward(silu(self.w1.forward(x))*self.w3.forward(x))
 
 
 def softmax(x, dim=-1):
@@ -91,4 +97,8 @@ def softmax(x, dim=-1):
     本课程保证每行至少有一个未被屏蔽的有限值，不要求处理全 -inf 行。
     不能调用 torch.softmax / nn.functional.softmax。
     """
-    raise NotImplementedError("TODO T6: softmax")
+    offset=x.amax(dim=dim,keepdim=True)
+    result=torch.exp(x-offset)
+    result=result/(result.sum(dim=dim,keepdim=True))
+    return result
+

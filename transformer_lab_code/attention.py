@@ -4,7 +4,7 @@ import torch
 from torch import nn
 
 from .layers import Linear, softmax  # noqa: F401 -- T7 使用 softmax
-
+from einops import einsum,reduce
 
 def apply_mask(scores, mask):
     """True = 允许关注；False = 在 softmax 前替换为 -inf。"""
@@ -18,7 +18,9 @@ def scaled_dot_product_attention(q, k, v, mask=None):
     softmax 沿 key 维度；mask 为 False 的分数为 -∞，True 表示允许关注。
     复用本阶段的 softmax；不要调用融合 attention。Q 和 K 长度不一定相等。
     """
-    raise NotImplementedError("TODO T7: scaled_dot_product_attention")
+    Dk=q.shape[-1]
+    scores=softmax(apply_mask(einsum(q,k,"... Q Dk,... K Dk->... Q K")/(Dk**0.5),mask))
+    return einsum(scores,v,"... Q K,... K Dv->... Q Dv")
 
 
 class RotaryPositionalEmbedding(nn.Module):
@@ -44,8 +46,8 @@ class RotaryPositionalEmbedding(nn.Module):
         while cos.ndim < x.ndim:
             cos, sin = cos.unsqueeze(-3), sin.unsqueeze(-3)
         even, odd = x[..., 0::2], x[..., 1::2]
-        rotated_even = rotated_odd = None
-        raise NotImplementedError("TODO T8: RotaryPositionalEmbedding.forward — 两条旋转公式")
+        rotated_even=einsum(even,cos,"... T k,... T k->... T k")-einsum(odd,sin,"... T k,... T k->... T k")
+        rotated_odd=einsum(even,sin,"... T k,... T k->... T k")+einsum(odd,cos,"... T k,... T k->... T k")
         return torch.stack((rotated_even, rotated_odd), dim=-1).flatten(-2)
 
 
@@ -54,7 +56,9 @@ def causal_mask(length, device=None):
 
     M_ij = True 当且仅当 j ≤ i；其余为 False。
     """
-    raise NotImplementedError("TODO T9: causal_mask")
+    i=torch.arange(0,length).reshape(length,1)
+    j=torch.arange(0,length).reshape(1,length)
+    return j<=i
 
 
 def split_heads(x, num_heads):

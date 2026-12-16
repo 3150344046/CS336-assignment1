@@ -7,7 +7,7 @@ from torch import nn
 
 from .attention import MultiHeadSelfAttention
 from .layers import Embedding, Linear, RMSNorm, SwiGLU, silu
-
+from einops import einsum
 
 @dataclass
 class ModelConfig:
@@ -73,8 +73,9 @@ class TransformerBlock(nn.Module):
         y = x + Attention(RMSNorm₁(x))
         z = y + FFN(RMSNorm₂(y))
         """
-        raise NotImplementedError("TODO T10: TransformerBlock.forward")
-
+        y=x+self.attn.forward(self.ln1.forward(x),token_positions)
+        z=y+self.ffn.forward(self.ln2.forward(y))
+        return z
 
 class TransformerLM(nn.Module):
     def __init__(self, vocab_size: int, context_length: int, d_model: int, num_layers: int,
@@ -109,7 +110,12 @@ class TransformerLM(nn.Module):
         """
         if token_ids.shape[-1] > self.context_length or token_ids.shape[-1] == 0:
             raise ValueError("输入长度必须在 [1, context_length] 内")
-        raise NotImplementedError("TODO T11: TransformerLM.forward")
+        result=self.token_embeddings.forward(token_ids)
+        for i in self.layers:
+            result=i.forward(result)
+        result=self.ln_final.forward(result)
+        result=self.lm_head.forward(result)
+        return result
 
     def config_dict(self):
         return asdict(self.config)
