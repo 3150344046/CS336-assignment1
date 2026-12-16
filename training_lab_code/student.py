@@ -3,7 +3,7 @@ import torch
 
 from .losses import cross_entropy
 from .optimizer import clip_gradients  # noqa: F401 -- S2 使用
-
+from einops import einsum
 
 def forward_loss(model, x, y, precision="fp32"):
     """已提供：参数保持 FP32；可选 CUDA BF16 autocast，损失在 FP32 下计算。"""
@@ -22,7 +22,18 @@ def train_step(model, optimizer, batches, max_norm=1.0, precision="fp32"):
     检查 loss 是否有限，非有限时抛 FloatingPointError，不做参数更新。
     可用 torch.isfinite。不要在 microbatch 之间清零或更新参数。
     """
-    raise NotImplementedError("TODO S2: train_step")
+    optimizer.zero_grad()
+    loss_mean=0
+    B=len(batches)
+    for x,y in batches:
+        loss=forward_loss(model,x,y,precision)/B
+        if not torch.isfinite(loss):
+            raise FloatingPointError("loss is infinite")
+        (loss).backward()
+        loss_mean=loss_mean+loss.detach().item()        
+    clip_gradients(model.parameters(),max_norm)
+    optimizer.step()
+    return loss_mean
 
 
 def weighted_validation_loss(batch_mean_losses, token_counts):
@@ -31,4 +42,11 @@ def weighted_validation_loss(batch_mean_losses, token_counts):
     两个等长、非空 Python 列表，token_counts 都为正。
     不要直接平均 batch 的平均值，因为最后一个 batch 可能较小。
     """
-    raise NotImplementedError("TODO S3: weighted_validation_loss")
+    sumoftoken=0
+    for i in token_counts:
+        sumoftoken=sumoftoken+i
+    B=len(token_counts)
+    loss=0
+    for i in list(range(B)):
+        loss=loss+batch_mean_losses[i]*token_counts[i]/sumoftoken
+    return loss
