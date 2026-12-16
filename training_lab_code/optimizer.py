@@ -3,7 +3,7 @@
 import math  # noqa: F401 -- O3/O4 使用
 
 import torch
-
+from einops import reduce
 
 class AdamW(torch.optim.Optimizer):
     def __init__(self, params, lr=1e-3, betas=(0.9, 0.95), eps=1e-8, weight_decay=0.01):
@@ -38,13 +38,12 @@ class AdamW(torch.optim.Optimizer):
                 grad, m, v, t = p.grad, state["m"], state["v"], state["t"]
                 lr, eps, weight_decay = group["lr"], group["eps"], group["weight_decay"]
                 # O2：一阶矩 m_t 与二阶矩 v_t 的更新公式见方法说明。
-                m_new = v_new = None
-                raise NotImplementedError("TODO O2: AdamW.step — 更新一阶矩和二阶矩")
+                m_new=beta1*m+(1-beta1)*grad
+                v_new=beta2*v+(1-beta2)*(grad**2)
                 state["m"].copy_(m_new)
                 state["v"].copy_(v_new)
                 # O3：PDF Algorithm 1 的参数更新；ε 位于未作偏差修正的 sqrt(v_t) 外。
-                parameter_new = None
-                raise NotImplementedError("TODO O3: AdamW.step — 计算新参数")
+                parameter_new=(1-lr*weight_decay)*p-lr*((1-beta2**t)**0.5)/(1-beta1**t)*m_new/((v_new)**0.5+eps)
                 p.copy_(parameter_new)
         return loss
 
@@ -57,8 +56,11 @@ def cosine_schedule(step, max_lr, min_lr, warmup_steps, total_steps):
     """
     if step < 0 or not 0 <= warmup_steps < total_steps or not 0 <= min_lr <= max_lr:
         raise ValueError("无效的学习率日程")
-    raise NotImplementedError("TODO O4: cosine_schedule")
-
+    if step<warmup_steps:
+        return step/warmup_steps*max_lr
+    if step>=warmup_steps and step<=total_steps:
+        return min_lr+0.5*(1+math.cos(math.pi*((step-warmup_steps)/(total_steps-warmup_steps))))*(max_lr-min_lr)
+    return min_lr
 
 @torch.no_grad()
 def clip_gradients(parameters, max_norm):
@@ -74,8 +76,11 @@ def clip_gradients(parameters, max_norm):
     grads = [p.grad for p in parameters if p.grad is not None]
     if not grads:
         return torch.tensor(0.0)
-    norm = scale = None
-    raise NotImplementedError("TODO O5: clip_gradients — 计算全局 norm 和 scale")
+    norm=0.
+    for grad in grads:
+        norm=norm+reduce(grad**2,"...->","sum").float()
+    norm=norm**0.5    
+    scale=min(1,max_norm/(norm+1e-6))
     if not torch.isfinite(torch.as_tensor(norm)):
         raise FloatingPointError("梯度范数非有限；停止更新以便排查")
     for grad in grads:
