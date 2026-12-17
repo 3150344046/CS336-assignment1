@@ -1,5 +1,21 @@
 # 从分词器到语言模型：五阶段实验
 
+## 本次作业改动
+
+| 阶段与报告 | 修改的代码文件 | 实现内容 |
+|---|---|---|
+| [M1](docs/m1_report.md) | `tokenizer_lab_code/` 下的 `naive.py`、`incremental.py`、`tokenizer.py` | BPE 全量与增量训练、文本编码 |
+| [M2](docs/m2_report.md) | `transformer_lab_code/` 下的 `layers.py`、`attention.py`、`model.py` | 基础层、RoPE、因果注意力和模型前向传播 |
+| [M3](docs/m3_report.md) | `training_lab_code/` 下的 `losses.py`、`optimizer.py` | 交叉熵、AdamW、学习率调度和梯度裁剪 |
+| [M4](docs/m4_report.md) | `training_lab_code/data.py`、`training_lab_code/student.py`、`generation_lab_code/sampling.py` | 批次采样、训练、验证和文本生成 |
+
+- [M5](docs/m5_report.md) 新增 `configs/m5_lr_0005.json`（降低峰值学习率）和 `configs/m5_no_norm.json`（关闭 RMSNorm）。实际对照实验采用降低学习率和原有的 `configs/m5_no_rope.json`。
+- 环境配置修改了 `pyproject.toml` 和 `uv.lock`，为 Windows 指定 CUDA 12.8 版 PyTorch。
+
+- 拓展实验：在 `plus/` 中实现基于整数 ID 和片段缓存的 BPE 分词器，新增 `benchmark.py` 进行性能测试，复现方法见 [实验说明](plus/readme.md)。
+
+## 课程说明
+
 本仓库是基于 Stanford CS336 Assignment 1 的课程版。你将补齐关键算法，逐步得到一个可以训练、恢复和生成文本的语言模型。Python/PyTorch 的工程框架、测试接线、数据管理和日志工具已经提供。课程平台已经配置环境，无需重新安装。
 
 **所有阶段在同一个分支、同一套代码中完成。后面的阶段直接调用你前面写的实现，没有附带前面阶段的答案。** 每完成一个阶段提交一次 Git commit；如需标记提交，可使用 `m1-submission` 等 tag，不必切换 milestone 分支。
