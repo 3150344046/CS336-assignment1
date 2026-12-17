@@ -56,8 +56,8 @@ def causal_mask(length, device=None):
 
     M_ij = True 当且仅当 j ≤ i；其余为 False。
     """
-    i=torch.arange(0,length).reshape(length,1)
-    j=torch.arange(0,length).reshape(1,length)
+    i=torch.arange(0,length,device=device).reshape(length,1)
+    j=torch.arange(0,length,device=device).reshape(1,length)
     return j<=i
 
 
